@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>跨年倒數與專屬紀錄查詢</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --text: #18181b;
+      --muted: #52525b;
+      --border: #e4e4e7;
+      --accent: #4f46e5;
+      --danger: #dc2626;
+      --ok: #15803d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px 64px;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .status-pill {
+      font-size: 13px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #3730a3;
+      font-weight: 600;
+    }
+    .status-pill.ok { background: #dcfce7; color: var(--ok); }
+    .status-pill.err { background: #fee2e2; color: var(--danger); }
+    h1 {
+      margin: 8px 0 6px;
+      font-size: clamp(28px, 5vw, 44px);
+      text-align: center;
+      letter-spacing: 0.02em;
+    }
+    .sub-time {
+      text-align: center;
+      color: var(--muted);
+      font-size: 15px;
+      margin-bottom: 20px;
+    }
+    .countdown-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 22px;
+    }
+    .unit {
+      background: #f4f4f5;
+      border-radius: 12px;
+      padding: 14px 8px;
+      text-align: center;
+    }
+    .unit .num { font-size: 28px; font-weight: 700; }
+    .unit .lbl { font-size: 13px; color: var(--muted); }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    button, .btn-link {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.danger { background: #fff; color: var(--danger); border-color: #fecaca; }
+    .quiz-btn {
+      background: linear-gradient(90deg, #7c3aed, #ec4899);
+      color: #fff;
+      border: none;
+    }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 14px;
+    }
+    /* 指定：文字欄 12px 且靠左對齊 */
+    .record-text-input, .record-text-display {
+      font-size: 12px !important;
+      text-align: left !important;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .special-text {
+      background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      font-weight: 700;
+    }
+    .common-text {
+      color: #000000;
+    }
+    .record-item {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 10px;
+      background: #fafafa;
+    }
+    .record-meta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .msg { font-size: 14px; margin-top: 8px; }
+    .msg.err { color: var(--danger); }
+    .msg.ok { color: var(--ok); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <span id="cloudStatus" class="status-pill">雲端連線中...</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" data-view="home">主頁</button>
+        <button type="button" data-view="admin-login">管理員登入</button>
+        <button type="button" data-view="guest-login">訪客登入</button>
+      </div>
+    </div>
+
+    <!-- (A) & (D) 主頁 -->
+    <section id="view-home" class="card">
+      <h1 id="countdownTitle">剩餘時間 00:00:00</h1>
+      <div id="nowTime" class="sub-time">現在時間：--</div>
+      <div class="countdown-grid">
+        <div class="unit"><div id="cdDays" class="num">0</div><div class="lbl">天</div></div>
+        <div class="unit"><div id="cdHours" class="num">00</div><div class="lbl">時</div></div>
+        <div class="unit"><div id="cdMins" class="num">00</div><div class="lbl">分</div></div>
+        <div class="unit"><div id="cdSecs" class="num">00</div><div class="lbl">秒</div></div>
+      </div>
+      <div class="actions">
+        <button type="button" class="primary" data-view="admin-login">管理員登入</button>
+        <button type="button" data-view="guest-login">訪客登入</button>
+        <a class="btn-link quiz-btn" href="https://forms.gle/rDkcgwWFXdwjamSAA" target="_blank" rel="noopener noreferrer">
+          做一個小測驗看2026結尾感言
+        </a>
+      </div>
+    </section>
+
+    <!-- (B) 管理員登入 -->
+    <section id="view-admin-login" class="card hidden">
+      <h2>管理員登入</h2>
+      <div class="field">
+        <label for="adminPassword">管理員密碼</label>
+        <input id="adminPassword" type="password" autocomplete="current-password" placeholder="請輸入密碼" />
+      </div>
+      <button type="button" class="primary" id="adminLoginBtn">登入</button>
+      <div id="adminLoginMsg" class="msg"></div>
+    </section>
+
+    <!-- (C) 管理員編輯頁面 -->
+    <section id="view-admin-panel" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h2 style="margin:0;">管理員編輯頁面</h2>
+        <button type="button" id="adminLogoutBtn">登出</button>
+      </div>
+      <form id="recordForm" style="margin-top:16px;">
+        <div class="field">
+          <label for="recStatus">1. 狀態</label>
+          <select id="recStatus" required>
+            <option value="Common Edition">Common Edition</option>
+            <option value="Special Edition">Special Edition</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="recCode">2. 編號</label>
+          <input id="recCode" type="text" required placeholder="例如：A01" />
+        </div>
+        <div class="field">
+          <label for="recText">3. 文字欄</label>
+          <textarea id="recText" class="record-text-input" rows="3" required placeholder="輸入內容（12px 靠左）"></textarea>
+        </div>
+        <div class="field">
+          <label for="recVerify">4. 驗證碼</label>
+          <input id="recVerify" type="text" required placeholder="輸入驗證碼" />
+        </div>
+        <button type="submit" class="primary">新增紀錄並同步雲端</button>
+        <div id="adminActionMsg" class="msg"></div>
+      </form>
+      <hr style="margin:20px 0; border:none; border-top:1px solid var(--border);" />
+      <h3>現有紀錄</h3>
+      <div id="adminRecordList"></div>
+    </section>
+
+    <!-- (E) 訪客登入 -->
+    <section id="view-guest-login" class="card hidden">
+      <h2>訪客登入</h2>
+      <div class="field">
+        <label for="guestVerify">1. 驗證碼</label>
+        <input id="guestVerify" type="text" placeholder="請輸入驗證碼" />
+      </div>
+      <div class="field">
+        <label for="guestCode">2. 編號</label>
+        <input id="guestCode" type="text" placeholder="請輸入編號" />
+      </div>
+      <button type="button" class="primary" id="guestLoginBtn">查詢紀錄</button>
+      <div id="guestLoginMsg" class="msg"></div>
+    </section>
+
+    <!-- (G) 訪客頁面 -->
+    <section id="view-guest-panel" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <h2 style="margin:0;">我的專屬紀錄</h2>
+        <button type="button" id="guestLogoutBtn">返回登入</button>
+      </div>
+      <div id="guestRecordList"></div>
+    </section>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getFirestore,
+      collection,
+      addDoc,
+      deleteDoc,
+      doc,
+      onSnapshot,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyBvma4hFkAuF1_Wk-pLPu2TzUKnTXzL0RI",
+      authDomain: "newyearfriends-6b816.firebaseapp.com",
+      projectId: "newyearfriends-6b816",
+      storageBucket: "newyearfriends-6b816.firebasestorage.app",
+      messagingSenderId: "686998098311",
+      appId: "1:686998098311:web:1544c5992c2ec602154322",
+      measurementId: "G-J3XCJEBX12"
+    };
+
+    const ADMIN_PASS = "QAZXVTGBYl5433";
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const recordsCol = collection(db, "records_2026");
+
+    let allRecords = [];
+    let isAdminLoggedIn = false;
+    let currentGuest = null;
+
+    const statusEl = document.getElementById("cloudStatus");
+    const views = {
+      home: document.getElementById("view-home"),
+      "admin-login": document.getElementById("view-admin-login"),
+      "admin-panel": document.getElementById("view-admin-panel"),
+      "guest-login": document.getElementById("view-guest-login"),
+      "guest-panel": document.getElementById("view-guest-panel")
+    };
+
+    function showView(name) {
+      if (name === "admin-login" && isAdminLoggedIn) name = "admin-panel";
+      Object.entries(views).forEach(([key, el]) => {
+        el.classList.toggle("hidden", key !== name);
+      });
+    }
+
+    document.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => showView(btn.dataset.view));
+    });
+
+    // (A) 倒數計時（跨過 1/1 00:00:00 自動切到下一年）
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    function formatNow(d) {
+      return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+    function tickCountdown() {
+      const now = new Date();
+      const targetYear = now.getMonth() === 0 && now.getDate() === 1 && now.getHours() === 0 && now.getMinutes() === 0 && now.getSeconds() === 0
+        ? now.getFullYear() + 1
+        : now.getFullYear() + 1;
+      // 修正：若已過 2027/01/01 00:00:00，目標為 2028/01/01 00:00:00
+      const nextNewYear = new Date(now.getFullYear() + 1, 0, 1, 0, 0, 0);
+      const diffMs = Math.max(0, nextNewYear - now);
+      const totalSec = Math.floor(diffMs / 1000);
+      const days = Math.floor(totalSec / 86400);
+      const hours = Math.floor((totalSec % 86400) / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+
+      document.getElementById("countdownTitle").textContent = `剩餘時間 ${pad2(hours)}:${pad2(mins)}:${pad2(secs)}`;
+      document.getElementById("nowTime").textContent = `現在時間：${formatNow(now)}`;
+      document.getElementById("cdDays").textContent = String(days);
+      document.getElementById("cdHours").textContent = pad2(hours);
+      document.getElementById("cdMins").textContent = pad2(mins);
+      document.getElementById("cdSecs").textContent = pad2(secs);
+    }
+    tickCountdown();
+    setInterval(tickCountdown, 1000);
+
+    // 雲端即時同步
+    const q = query(recordsCol, orderBy("createdAt", "desc"));
+    onSnapshot(
+      q,
+      (snap) => {
+        allRecords = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        statusEl.textContent = "已連線雲端同步";
+        statusEl.className = "status-pill ok";
+        if (isAdminLoggedIn) renderAdminList();
+        if (currentGuest) renderGuestList();
+      },
+      (err) => {
+        console.error(err);
+        statusEl.textContent = "雲端連線失敗";
+        statusEl.className = "status-pill err";
+      }
+    );
+
+    // 管理員登入
+    document.getElementById("adminLoginBtn").addEventListener("click", () => {
+      const input = document.getElementById("adminPassword");
+      const msg = document.getElementById("adminLoginMsg");
+      if (input.value === ADMIN_PASS) {
+        isAdminLoggedIn = true;
+        input.value = "";
+        msg.textContent = "";
+        renderAdminList();
+        showView("admin-panel");
+      } else {
+        msg.textContent = "密碼錯誤";
+        msg.className = "msg err";
+      }
+    });
+
+    document.getElementById("adminLogoutBtn").addEventListener("click", () => {
+      isAdminLoggedIn = false;
+      showView("home");
+    });
+
+    // 新增紀錄
+    document.getElementById("recordForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("adminActionMsg");
+      const status = document.getElementById("recStatus").value;
+      const code = document.getElementById("recCode").value.trim();
+      const text = document.getElementById("recText").value;
+      const verifyCode = document.getElementById("recVerify").value.trim();
+
+      try {
+        await addDoc(recordsCol, {
+          status,
+          code,
+          text,
+          verifyCode,
+          createdAt: Date.now()
+        });
+        e.target.reset();
+        msg.textContent = "已新增並同步至雲端";
+        msg.className = "msg ok";
+      } catch (err) {
+        console.error(err);
+        msg.textContent = "寫入失敗，請檢查 Firestore Rules";
+        msg.className = "msg err";
+      }
+    });
+
+    function renderAdminList() {
+      const box = document.getElementById("adminRecordList");
+      if (!allRecords.length) {
+        box.innerHTML = `<p class="msg">目前沒有紀錄。</p>`;
+        return;
+      }
+      box.innerHTML = allRecords.map((r) => {
+        const cls = r.status === "Special Edition" ? "special-text" : "common-text";
+        return `
+          <div class="record-item">
+            <div class="record-meta">
+              <span>狀態：${escapeHtml(r.status)}｜編號：${escapeHtml(r.code)}｜驗證碼：${escapeHtml(r.verifyCode)}</span>
+              <button type="button" class="danger" data-del="${r.id}">刪除</button>
+            </div>
+            <div class="record-text-display ${cls}">${escapeHtml(r.text)}</div>
+          </div>
+        `;
+      }).join("");
+
+      box.querySelectorAll("[data-del]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await deleteDoc(doc(db, "records_2026", btn.dataset.del));
+          } catch (err) {
+            console.error(err);
+            alert("刪除失敗，請檢查 Firestore Rules");
+          }
+        });
+      });
+    }
+
+    // (E)(F) 訪客登入
+    document.getElementById("guestLoginBtn").addEventListener("click", () => {
+      const verify = document.getElementById("guestVerify").value.trim();
+      const code = document.getElementById("guestCode").value.trim();
+      const msg = document.getElementById("guestLoginMsg");
+
+      const matched = allRecords.filter((r) => r.verifyCode === verify && r.code === code);
+      if (!verify || !code || matched.length === 0) {
+        msg.textContent = "登入失敗：驗證碼或編號不相符";
+        msg.className = "msg err";
+        return;
+      }
+      msg.textContent = "";
+      currentGuest = { verify, code };
+      renderGuestList();
+      showView("guest-panel");
+    });
+
+    document.getElementById("guestLogoutBtn").addEventListener("click", () => {
+      currentGuest = null;
+      showView("guest-login");
+    });
+
+    function renderGuestList() {
+      if (!currentGuest) return;
+      const box = document.getElementById("guestRecordList");
+      const matched = allRecords.filter(
+        (r) => r.verifyCode === currentGuest.verify && r.code === currentGuest.code
+      );
+      if (!matched.length) {
+        box.innerHTML = `<p class="msg">查無紀錄。</p>`;
+        return;
+      }
+      box.innerHTML = matched.map((r) => {
+        const cls = r.status === "Special Edition" ? "special-text" : "common-text";
+        return `
+          <div class="record-item">
+            <div class="record-meta">
+              <span>狀態：${escapeHtml(r.status)}｜編號：${escapeHtml(r.code)}</span>
+            </div>
+            <div class="record-text-display ${cls}">${escapeHtml(r.text)}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+  </script>
+</body>
+</html>
