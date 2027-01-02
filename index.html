@@ -196,9 +196,12 @@
 
     <!-- (C) 管理員編輯頁面 -->
     <section id="view-admin-panel" class="card hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
         <h2 style="margin:0;">管理員編輯頁面</h2>
-        <button type="button" id="adminLogoutBtn">登出</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="exportCsvBtn">匯出 CSV</button>
+          <button type="button" id="adminLogoutBtn">登出</button>
+        </div>
       </div>
       <form id="recordForm" style="margin-top:16px;">
         <div class="field">
@@ -476,6 +479,23 @@
         `;
       }).join("");
     }
+    function csvCell(val) {
+      const str = String(val ?? "").replaceAll('"', '""');
+      return `"${str}"`;
+    }
+
+    document.getElementById("exportCsvBtn").addEventListener("click", () => {
+      const headers = ["status", "code", "text", "verifyCode", "createdAt"];
+      const rows = allRecords.map((r) => headers.map((h) => csvCell(r[h])).join(","));
+      const csv = "\uFEFF" + [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `records_2026_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
 
     function escapeHtml(s) {
       return String(s ?? "")
